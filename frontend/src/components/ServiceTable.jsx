@@ -2,6 +2,7 @@ import { useState } from 'react';
 import axios from 'axios';
 import HistoryModal from './HistoryModal';
 import ConfirmDialog from './ConfirmDialog';
+import useRelativeTime from '../hooks/useRelativeTime';
 
 function sortUrls(urls) {
   const priority = (u) => {
@@ -63,6 +64,7 @@ function ServiceRow({ item, onDeleteConfirmed, onHistory, historyLoading }) {
       })
     : '—';
 
+  const relativeTime = useRelativeTime(item.lastCheckedAt);
   const isLoadingHistory = historyLoading === item._id;
 
   return (
@@ -78,7 +80,12 @@ function ServiceRow({ item, onDeleteConfirmed, onHistory, historyLoading }) {
         </a>
       </td>
       <td className="py-3.5 px-4 whitespace-nowrap">
-        <StatusBadge status={item.status} />
+        <div className="flex flex-col gap-1">
+          <StatusBadge status={item.status} />
+          {relativeTime && (
+            <span className="text-[11px] text-zinc-600 pl-0.5">{relativeTime}</span>
+          )}
+        </div>
       </td>
       <td className="py-3.5 px-4 text-sm whitespace-nowrap">
         <ResponseTime ms={item.responseTimeMs} />
