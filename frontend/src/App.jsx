@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 
-const POLL_INTERVAL = 30_000; // refresh every 30s
+const POLL_INTERVAL = 5_000; // refresh every 5s
 
 function StatusBadge({ status }) {
   const up = status === 'UP';
