@@ -45,6 +45,22 @@ router.get('/:id/history', async (req, res) => {
   }
 });
 
+router.delete('/:id/history', async (req, res) => {
+  try {
+    const urlExists = await Url.exists({ _id: req.params.id });
+    if (!urlExists) {
+      return res.status(404).json({ error: 'URL not found' });
+    }
+    await HealthCheck.deleteMany({ url: req.params.id });
+    res.json({ message: 'History cleared' });
+  } catch (error) {
+    if (error.name === 'CastError') {
+      return res.status(400).json({ error: 'Invalid URL id' });
+    }
+    res.status(500).json({ error: 'Failed to clear history' });
+  }
+});
+
 router.delete('/:id', async (req, res) => {
   try {
     const deleted = await Url.findByIdAndDelete(req.params.id);

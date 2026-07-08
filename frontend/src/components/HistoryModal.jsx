@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
+import ConfirmDialog from './ConfirmDialog';
 
 function StatusBadge({ status }) {
   if (status === 'UP') {
@@ -26,20 +27,38 @@ export default function HistoryModal({ urlId, urlLabel, onClose }) {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [clearLoading, setClearLoading] = useState(false);
+
+  const fetchHistory = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await axios.get(`/api/urls/${urlId}/history`);
+      setHistory(data);
+    } catch {
+      setError('Failed to load history.');
+    } finally {
+      setLoading(false);
+    }
+  }, [urlId]);
 
   useEffect(() => {
-    const fetchHistory = async () => {
-      try {
-        const { data } = await axios.get(`/api/urls/${urlId}/history`);
-        setHistory(data);
-      } catch {
-        setError('Failed to load history.');
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchHistory();
-  }, [urlId]);
+  }, [fetchHistory]);
+
+  const handleClearConfirm = async () => {
+    setClearLoading(true);
+    try {
+      await axios.delete(`/api/urls/${urlId}/history`);
+      setHistory([]);
+    } catch {
+      // leave history intact if request fails
+    } finally {
+      setClearLoading(false);
+      setShowClearConfirm(false);
+    }
+  };
 
   // Close on backdrop click
   const handleBackdrop = (e) => {
@@ -142,12 +161,32 @@ export default function HistoryModal({ urlId, urlLabel, onClose }) {
         </div>
 
         {/* Footer */}
-        {!loading && history.length > 0 && (
-          <div className="px-5 py-3 border-t border-zinc-800 text-xs text-zinc-600">
-            Showing last {history.length} check{history.length !== 1 ? 's' : ''}
-          </div>
-        )}
+        <div className="px-5 py-3 border-t border-zinc-800 flex items-center justify-between">
+          <button
+            onClick={() => setShowClearConfirm(true)}
+            disabled={loading || history.length === 0}
+            className="text-xs text-zinc-600 hover:text-red-400 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            Clear History
+          </button>
+          <span className="text-xs text-zinc-600">
+            {!loading && history.length > 0
+              ? `Showing last ${history.length} check${history.length !== 1 ? 's' : ''}`
+              : ''}
+          </span>
+        </div>
       </div>
+
+      {showClearConfirm && (
+        <ConfirmDialog
+          title="Clear History"
+          message={`This will permanently delete all stored health check records for this monitored service.\n\nThe monitored service itself will NOT be deleted and monitoring will continue normally.\n\nThis action cannot be undone.`}
+          confirmLabel="Clear History"
+          onConfirm={handleClearConfirm}
+          onCancel={() => setShowClearConfirm(false)}
+          loading={clearLoading}
+        />
+      )}
     </div>
   );
 }
