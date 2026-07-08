@@ -7,11 +7,16 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js"
   },
-  "keywords": ["uptime", "monitoring"],
+  "keywords": [
+    "uptime",
+    "monitoring"
+  ],
   "license": "ISC",
   "dependencies": {
+    "axios": "^1.18.1",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
-    "mongoose": "^8.9.5"
+    "mongoose": "^8.9.5",
+    "node-cron": "^4.6.0"
   }
 }
