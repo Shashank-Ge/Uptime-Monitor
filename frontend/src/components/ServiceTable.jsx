@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import axios from 'axios';
 import HistoryModal from './HistoryModal';
+import ConfirmDialog from './ConfirmDialog';
 
 function StatusBadge({ status }) {
   if (status === 'UP') {
@@ -27,10 +29,16 @@ function ResponseTime({ ms }) {
   return <span className={`font-mono ${color}`}>{ms} ms</span>;
 }
 
-function ServiceRow({ item, onDelete, onHistory }) {
+function ServiceRow({ item, onDeleteConfirmed, onHistory, historyLoading }) {
   const lastChecked = item.lastCheckedAt
-    ? new Date(item.lastCheckedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    ? new Date(item.lastCheckedAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
     : '—';
+
+  const isLoadingHistory = historyLoading === item._id;
 
   return (
     <tr className="border-b border-zinc-800 hover:bg-zinc-800/30 transition-colors group">
@@ -60,13 +68,24 @@ function ServiceRow({ item, onDelete, onHistory }) {
         <div className="flex items-center justify-end gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
           <button
             onClick={() => onHistory(item)}
-            className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors"
+            disabled={isLoadingHistory}
+            className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors disabled:opacity-40 flex items-center gap-1"
             title="View history"
           >
-            History
+            {isLoadingHistory ? (
+              <>
+                <svg className="animate-spin w-3 h-3" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                </svg>
+                Loading…
+              </>
+            ) : (
+              'History'
+            )}
           </button>
           <button
-            onClick={() => onDelete(item._id)}
+            onClick={() => onDeleteConfirmed(item)}
             className="text-zinc-700 hover:text-red-400 transition-colors text-lg leading-none"
             title="Remove"
           >
@@ -80,15 +99,43 @@ function ServiceRow({ item, onDelete, onHistory }) {
 
 export default function ServiceTable({ urls, onDelete }) {
   const [historyTarget, setHistoryTarget] = useState(null);
+  const [historyLoading, setHistoryLoading] = useState(null); // stores _id while opening
+  const [deleteTarget, setDeleteTarget] = useState(null);     // item pending confirmation
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
+  const handleHistoryOpen = (item) => {
+    setHistoryLoading(item._id);
+    // Small delay so the spinner is visible before modal mounts
+    setTimeout(() => {
+      setHistoryLoading(null);
+      setHistoryTarget(item);
+    }, 150);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    setDeleteLoading(true);
+    try {
+      await axios.delete(`/api/urls/${deleteTarget._id}`);
+      onDelete(deleteTarget._id);
+    } catch {
+      // ignore — row stays if delete fails
+    } finally {
+      setDeleteLoading(false);
+      setDeleteTarget(null);
+    }
+  };
 
   if (urls.length === 0) {
     return (
-      <div className="bg-zinc-800/30 border border-zinc-700/50 rounded-xl flex flex-col items-center justify-center py-20 gap-3">
-        <div className="w-10 h-10 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-600 text-xl">
-          ○
+      <div className="bg-zinc-800/30 border border-zinc-700/50 rounded-xl flex flex-col items-center justify-center py-20 gap-2">
+        <div className="w-10 h-10 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center mb-1">
+          <svg className="w-4 h-4 text-zinc-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008zm9-3.75a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
         </div>
-        <p className="text-sm text-zinc-500 font-medium">No services monitored yet</p>
-        <p className="text-xs text-zinc-600">Add a URL above to start monitoring</p>
+        <p className="text-sm text-zinc-400 font-medium">No services are being monitored yet</p>
+        <p className="text-xs text-zinc-600">Add your first endpoint above to begin monitoring</p>
       </div>
     );
   }
@@ -115,8 +162,9 @@ export default function ServiceTable({ urls, onDelete }) {
                 <ServiceRow
                   key={item._id}
                   item={item}
-                  onDelete={onDelete}
-                  onHistory={setHistoryTarget}
+                  onDeleteConfirmed={setDeleteTarget}
+                  onHistory={handleHistoryOpen}
+                  historyLoading={historyLoading}
                 />
               ))}
             </tbody>
@@ -129,6 +177,16 @@ export default function ServiceTable({ urls, onDelete }) {
           urlId={historyTarget._id}
           urlLabel={historyTarget.url}
           onClose={() => setHistoryTarget(null)}
+        />
+      )}
+
+      {deleteTarget && (
+        <ConfirmDialog
+          title="Delete Service"
+          message={`Are you sure you want to stop monitoring ${deleteTarget.url}?`}
+          onConfirm={handleDeleteConfirm}
+          onCancel={() => setDeleteTarget(null)}
+          loading={deleteLoading}
         />
       )}
     </>

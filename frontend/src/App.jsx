@@ -32,13 +32,8 @@ export default function App() {
     setUrls((prev) => [newUrl, ...prev]);
   };
 
-  const handleDelete = async (id) => {
-    try {
-      await axios.delete(`/api/urls/${id}`);
-      setUrls((prev) => prev.filter((u) => u._id !== id));
-    } catch {
-      // ignore
-    }
+  const handleDelete = (id) => {
+    setUrls((prev) => prev.filter((u) => u._id !== id));
   };
 
   const up = urls.filter((u) => u.status === 'UP').length;
