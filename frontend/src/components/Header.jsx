@@ -1,4 +1,7 @@
-export default function Header({ total, up, down, avgResponseTime }) {
+export default function Header({ total, up, down, avgResponseTime, lastUpdated }) {
+  const updatedTime = lastUpdated
+    ? lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : null;
   return (
     <div className="border-b border-zinc-800 bg-zinc-900">
       <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
@@ -11,9 +14,16 @@ export default function Header({ total, up, down, avgResponseTime }) {
             <p className="text-xs text-zinc-500">Polling every 60s · auto-refresh every 5s</p>
           </div>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-xs text-zinc-400">Live</span>
+          <div className="text-right">
+            <p className="text-xs text-zinc-400 leading-none">Live</p>
+            {updatedTime && (
+              <p className="text-[10px] text-zinc-600 mt-0.5 leading-none">
+                Last updated: {updatedTime}
+              </p>
+            )}
+          </div>
         </div>
       </div>
 

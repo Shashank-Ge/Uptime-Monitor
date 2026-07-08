@@ -10,11 +10,13 @@ const POLL_INTERVAL = 5_000;
 export default function App() {
   const [urls, setUrls] = useState([]);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
   const fetchUrls = useCallback(async () => {
     try {
       const { data } = await axios.get('/api/urls');
       setUrls(data);
+      setLastUpdated(new Date());
     } catch {
       // silent background refresh failure
     } finally {
@@ -51,6 +53,7 @@ export default function App() {
         up={up}
         down={down}
         avgResponseTime={avgResponseTime}
+        lastUpdated={lastUpdated}
       />
 
       <main className="max-w-6xl mx-auto px-6 py-8 space-y-6">

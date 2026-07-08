@@ -3,6 +3,22 @@ import axios from 'axios';
 import HistoryModal from './HistoryModal';
 import ConfirmDialog from './ConfirmDialog';
 
+function sortUrls(urls) {
+  const priority = (u) => {
+    if (u.status === 'DOWN') return 0;
+    if (u.responseTimeMs != null && u.responseTimeMs >= 800) return 1;
+    return 2;
+  };
+  return [...urls].sort((a, b) => {
+    const pd = priority(a) - priority(b);
+    if (pd !== 0) return pd;
+    // within same category, newest check first
+    const ta = a.lastCheckedAt ? new Date(a.lastCheckedAt).getTime() : 0;
+    const tb = b.lastCheckedAt ? new Date(b.lastCheckedAt).getTime() : 0;
+    return tb - ta;
+  });
+}
+
 function StatusBadge({ status }) {
   if (status === 'UP') {
     return (
@@ -21,6 +37,15 @@ function StatusBadge({ status }) {
       Down
     </span>
   );
+}
+
+function HttpCode({ code }) {
+  if (code == null) return <span className="text-zinc-600">—</span>;
+  const color =
+    code >= 500 ? 'text-red-400' :
+    code >= 400 ? 'text-yellow-400' :
+    'text-zinc-400';
+  return <span className={`font-mono ${color}`}>{code}</span>;
 }
 
 function ResponseTime({ ms }) {
@@ -58,8 +83,8 @@ function ServiceRow({ item, onDeleteConfirmed, onHistory, historyLoading }) {
       <td className="py-3.5 px-4 text-sm whitespace-nowrap">
         <ResponseTime ms={item.responseTimeMs} />
       </td>
-      <td className="py-3.5 px-4 text-sm text-zinc-500 font-mono whitespace-nowrap">
-        {item.httpStatusCode ?? '—'}
+      <td className="py-3.5 px-4 text-sm whitespace-nowrap">
+        <HttpCode code={item.httpStatusCode} />
       </td>
       <td className="py-3.5 px-4 text-xs text-zinc-500 whitespace-nowrap">
         {lastChecked}
@@ -158,7 +183,7 @@ export default function ServiceTable({ urls, onDelete }) {
               </tr>
             </thead>
             <tbody>
-              {urls.map((item) => (
+              {sortUrls(urls).map((item) => (
                 <ServiceRow
                   key={item._id}
                   item={item}
