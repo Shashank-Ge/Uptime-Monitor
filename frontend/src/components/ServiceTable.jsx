@@ -1,4 +1,5 @@
-import axios from 'axios';
+import { useState } from 'react';
+import HistoryModal from './HistoryModal';
 
 function StatusBadge({ status }) {
   if (status === 'UP') {
@@ -26,7 +27,7 @@ function ResponseTime({ ms }) {
   return <span className={`font-mono ${color}`}>{ms} ms</span>;
 }
 
-function ServiceRow({ item, onDelete }) {
+function ServiceRow({ item, onDelete, onHistory }) {
   const lastChecked = item.lastCheckedAt
     ? new Date(item.lastCheckedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : '—';
@@ -55,20 +56,31 @@ function ServiceRow({ item, onDelete }) {
       <td className="py-3.5 px-4 text-xs text-zinc-500 whitespace-nowrap">
         {lastChecked}
       </td>
-      <td className="py-3.5 px-4 text-right">
-        <button
-          onClick={() => onDelete(item._id)}
-          className="text-zinc-700 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 text-lg leading-none"
-          title="Remove"
-        >
-          ×
-        </button>
+      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+        <div className="flex items-center justify-end gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
+          <button
+            onClick={() => onHistory(item)}
+            className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors"
+            title="View history"
+          >
+            History
+          </button>
+          <button
+            onClick={() => onDelete(item._id)}
+            className="text-zinc-700 hover:text-red-400 transition-colors text-lg leading-none"
+            title="Remove"
+          >
+            ×
+          </button>
+        </div>
       </td>
     </tr>
   );
 }
 
 export default function ServiceTable({ urls, onDelete }) {
+  const [historyTarget, setHistoryTarget] = useState(null);
+
   if (urls.length === 0) {
     return (
       <div className="bg-zinc-800/30 border border-zinc-700/50 rounded-xl flex flex-col items-center justify-center py-20 gap-3">
@@ -82,28 +94,43 @@ export default function ServiceTable({ urls, onDelete }) {
   }
 
   return (
-    <div className="bg-zinc-800/30 border border-zinc-700/50 rounded-xl overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-zinc-800">
-              {['Endpoint', 'Status', 'Response Time', 'HTTP Code', 'Last Checked', ''].map((h) => (
-                <th
-                  key={h}
-                  className="py-3 px-4 text-[11px] text-zinc-600 uppercase tracking-widest font-medium"
-                >
-                  {h}
-                </th>
+    <>
+      <div className="bg-zinc-800/30 border border-zinc-700/50 rounded-xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-zinc-800">
+                {['Endpoint', 'Status', 'Response Time', 'HTTP Code', 'Last Checked', ''].map((h) => (
+                  <th
+                    key={h}
+                    className="py-3 px-4 text-[11px] text-zinc-600 uppercase tracking-widest font-medium"
+                  >
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {urls.map((item) => (
+                <ServiceRow
+                  key={item._id}
+                  item={item}
+                  onDelete={onDelete}
+                  onHistory={setHistoryTarget}
+                />
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {urls.map((item) => (
-              <ServiceRow key={item._id} item={item} onDelete={onDelete} />
-            ))}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+
+      {historyTarget && (
+        <HistoryModal
+          urlId={historyTarget._id}
+          urlLabel={historyTarget.url}
+          onClose={() => setHistoryTarget(null)}
+        />
+      )}
+    </>
   );
 }

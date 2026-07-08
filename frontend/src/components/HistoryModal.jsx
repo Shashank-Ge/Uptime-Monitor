@@ -1,0 +1,153 @@
+import { useEffect, useState } from 'react';
+import axios from 'axios';
+
+function StatusBadge({ status }) {
+  if (status === 'UP') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        Operational
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium bg-red-500/10 text-red-400 border border-red-500/20">
+      Down
+    </span>
+  );
+}
+
+function ResponseTime({ ms }) {
+  if (ms == null) return <span className="text-zinc-600">—</span>;
+  const color = ms < 300 ? 'text-emerald-400' : ms < 800 ? 'text-yellow-400' : 'text-red-400';
+  return <span className={`font-mono ${color}`}>{ms} ms</span>;
+}
+
+export default function HistoryModal({ urlId, urlLabel, onClose }) {
+  const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const fetchHistory = async () => {
+      try {
+        const { data } = await axios.get(`/api/urls/${urlId}/history`);
+        setHistory(data);
+      } catch {
+        setError('Failed to load history.');
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchHistory();
+  }, [urlId]);
+
+  // Close on backdrop click
+  const handleBackdrop = (e) => {
+    if (e.target === e.currentTarget) onClose();
+  };
+
+  // Close on Escape
+  useEffect(() => {
+    const handler = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4"
+      onClick={handleBackdrop}
+    >
+      <div className="bg-zinc-900 border border-zinc-700/60 rounded-xl w-full max-w-2xl max-h-[80vh] flex flex-col shadow-2xl">
+        {/* Header */}
+        <div className="flex items-start justify-between px-5 py-4 border-b border-zinc-800">
+          <div>
+            <p className="text-xs text-zinc-500 uppercase tracking-widest mb-0.5">Check History</p>
+            <p className="text-sm text-zinc-200 font-mono break-all">{urlLabel}</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-zinc-500 hover:text-zinc-200 transition-colors text-xl leading-none ml-4 shrink-0"
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="overflow-y-auto flex-1">
+          {loading && (
+            <div className="flex items-center justify-center py-16 gap-2 text-zinc-500 text-sm">
+              <svg className="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+              </svg>
+              Loading history…
+            </div>
+          )}
+
+          {!loading && error && (
+            <div className="flex items-center justify-center py-16 text-red-400 text-sm">
+              {error}
+            </div>
+          )}
+
+          {!loading && !error && history.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-16 gap-2">
+              <p className="text-sm text-zinc-500">No checks recorded yet</p>
+              <p className="text-xs text-zinc-600">History will appear after the first monitoring cycle</p>
+            </div>
+          )}
+
+          {!loading && !error && history.length > 0 && (
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-zinc-800">
+                  {['Checked At', 'Status', 'HTTP Code', 'Response Time'].map((h) => (
+                    <th
+                      key={h}
+                      className="py-3 px-4 text-[11px] text-zinc-600 uppercase tracking-widest font-medium"
+                    >
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((check) => (
+                  <tr key={check._id} className="border-b border-zinc-800/60 hover:bg-zinc-800/20 transition-colors">
+                    <td className="py-3 px-4 text-xs text-zinc-400 whitespace-nowrap">
+                      {new Date(check.checkedAt).toLocaleString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <StatusBadge status={check.status} />
+                    </td>
+                    <td className="py-3 px-4 text-sm text-zinc-500 font-mono whitespace-nowrap">
+                      {check.httpStatusCode ?? '—'}
+                    </td>
+                    <td className="py-3 px-4 text-sm whitespace-nowrap">
+                      <ResponseTime ms={check.responseTimeMs} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* Footer */}
+        {!loading && history.length > 0 && (
+          <div className="px-5 py-3 border-t border-zinc-800 text-xs text-zinc-600">
+            Showing last {history.length} check{history.length !== 1 ? 's' : ''}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

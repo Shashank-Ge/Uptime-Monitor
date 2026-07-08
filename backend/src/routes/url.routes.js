@@ -1,5 +1,6 @@
 const express = require('express');
 const Url = require('../models/Url');
+const HealthCheck = require('../models/HealthCheck');
 
 const router = express.Router();
 
@@ -27,6 +28,20 @@ router.get('/', async (_req, res) => {
     res.json(urls);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch URLs' });
+  }
+});
+
+router.get('/:id/history', async (req, res) => {
+  try {
+    const checks = await HealthCheck.find({ url: req.params.id })
+      .sort({ checkedAt: -1 })
+      .limit(50);
+    res.json(checks);
+  } catch (error) {
+    if (error.name === 'CastError') {
+      return res.status(400).json({ error: 'Invalid URL id' });
+    }
+    res.status(500).json({ error: 'Failed to fetch history' });
   }
 });
 
