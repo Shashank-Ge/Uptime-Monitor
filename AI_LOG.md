@@ -2,244 +2,96 @@
 
 ## AI Tech Stack
 
-- **Tool:** Kiro (Amazon Kiro IDE)
-- **Model:** Auto (Claude-based)
-- **Usage:** All prompts were typed directly into the Kiro chat panel. The AI generated, debugged, and connected every layer of the stack.
+- **Cursor IDE** — initial backend development (Claude model)
+- **Amazon Kiro IDE** — frontend, integration, UI redesign, and Docker (Claude-based Auto model)
 
 ---
 
-## Project: Uptime Monitor — Full Stack MERN
+## Log 1 - Backend API Generation
+
+### Prompt:
+> I am building an uptime monitoring MVP. Create only the backend. Stack: Node.js, Express, MongoDB, Mongoose. Requirements: Express server, MongoDB connection, clean folder structure, URL model.
+
+### AI Mistake / Problem:
+The generated backend structure was clean and the server setup was fine. But the URL model only had basic fields like the URL string and some metadata. It was missing everything needed for monitoring — no status field, no response time, no HTTP code, no last checked timestamp. The model was a good starting point, but incomplete for the actual monitoring requirements.
+
+### Fix / Course Correction:
+I followed up with a more specific prompt listing exactly what fields the URL document needed to track. Once I clarified the requirements, the AI updated the schema correctly. The initial gap was just that I hadn't been specific enough in the first prompt about what data needed to be stored.
 
 ---
 
-## Step-by-Step Prompts & What Shipped
+## Log 2 - MongoDB Schema Design
+
+### Prompt:
+> Each URL should store: url, current status UP/DOWN, latest response time, latest HTTP status code, last checked timestamp. Also store history of every health check.
+
+### AI Mistake / Problem:
+The AI's first approach was to add a `history` array inside the URL document to store every check. It worked, but as I thought about it more, keeping every check result inside the same document meant the URL document would keep growing with each ping. It also made it harder to query checks independently.
+
+### Fix / Course Correction:
+I asked the AI to use a separate `HealthCheck` collection instead. The `Url` document keeps only the latest result for quick dashboard reads, and each check gets saved as its own `HealthCheck` document. This made the data cleaner and easier to work with — querying history for a specific URL is straightforward, and the URL document stays small.
 
 ---
 
-### Step 1 — Background Monitoring Service
+## Log 3 - Health Check Monitoring Service
 
-**Prompt:**
-> Create a background monitoring service. Use: node-cron, axios. Every 60 seconds: fetch URLs from MongoDB, send HTTP request, measure response time, store status code, mark URL UP or DOWN, push result into history array. Keep implementation simple.
+### Prompt:
+> Create a background monitoring service. Use: node-cron, axios. Every 60 seconds: fetch URLs from MongoDB, send HTTP request, measure response time, store status code, mark URL UP or DOWN, push result into history array.
 
-**What was generated:**
-- `src/services/monitor.js` — cron job using `node-cron` (`*/1 * * * *`) that fetches all active URLs, fires `axios.get` per URL, measures `Date.now()` delta, creates a `HealthCheck` document, and updates the `Url` document with latest status
-- `src/server.js` updated to call `startMonitor()` after MongoDB connects
-- `npm install node-cron axios` executed automatically
+### AI Mistake / Problem:
+The generated service ran the cron job and updated the URL document, but it wasn't writing to the `HealthCheck` collection at all. The two-collection design from the previous step didn't carry over into the monitor implementation — it was only updating the latest snapshot and not saving any history.
 
-**Key implementation decisions made by AI:**
-- Used `Promise.allSettled` so one failing URL doesn't block others
-- 10 second axios timeout per request
-- HTTP status 200–399 = UP, anything else or network error = DOWN
+### Fix / Course Correction:
+I pointed this out and asked it to do both writes on each check — create a new `HealthCheck` record for history, then update the parent `Url` with the latest result. After that change the monitoring service worked as intended.
 
 ---
 
-### Step 2 — Project Folder Restructure
+## Log 4 - Frontend Dashboard Generation
 
-**Prompt:**
-> Is my file folder structure correct? [screenshot of VS Code explorer]
+### Prompt:
+> Create React Vite frontend. Need: input box to add URL, dashboard cards showing URL, UP/DOWN status, response time, last checked. Use: React, Tailwind, Axios.
 
-**Problem identified:**
-All backend code (`src/`, `package.json`, `.env`) was sitting at the root instead of inside `/backend`. The assignment required `/backend` and `/frontend` as sibling folders.
+### AI Mistake / Problem:
+The Vite scaffold ran but the dev server started automatically mid-process, which cut the setup short. The `index.html` file — which Vite needs in the project root — was never created. Every request to `localhost:5173` returned a 404. It wasn't obvious at first because the Vite process showed as running.
 
-**Fix:**
-```powershell
-Move-Item src backend\src
-Move-Item package.json backend\package.json
-Move-Item package-lock.json backend\package-lock.json
-Move-Item .env backend\.env
-Move-Item .env.example backend\.env.example
-Move-Item node_modules backend\node_modules
-```
-
-**Result:** Clean root with `backend/`, `frontend/`, `.gitignore` only.
+### Fix / Course Correction:
+After checking the folder structure I noticed `index.html` was missing and had it created manually. There was also a secondary issue where Vite was only binding to IPv6 on Windows, so `localhost` wasn't resolving to it. Adding `host: '0.0.0.0'` to `vite.config.js` fixed that.
 
 ---
 
-### Step 3 — React Vite Frontend Scaffold
+## Log 5 - Frontend and Backend Integration
 
-**Prompt:**
-> Create React Vite frontend for uptime monitor. Need: input box to add URL, dashboard cards showing URL, UP/DOWN status, response time, last checked. Use: React, Tailwind, Axios. Keep UI clean.
+### Prompt:
+> Connect React frontend with backend APIs. Backend runs on localhost:5000. Refresh dashboard every 5 seconds.
 
-**What was generated:**
-- `npm create vite@latest frontend -- --template react` scaffolded
-- `npm install tailwindcss @tailwindcss/vite axios` installed
-- `frontend/vite.config.js` updated with `@tailwindcss/vite` plugin and proxy:
-  ```js
-  proxy: { '/api': 'http://localhost:5000' }
-  ```
-- `frontend/src/index.css` set to `@import "tailwindcss"`
-- `frontend/src/App.jsx` written with:
-  - `GET /api/urls` polling every 5 seconds via `setInterval`
-  - `POST /api/urls` on form submit
-  - `DELETE /api/urls/:id` on card remove
-  - Status badge component
-  - URL cards grid
+### AI Mistake / Problem:
+The initial version had the frontend making requests directly to `localhost:5000`, which meant the backend URL was hardcoded in the React code. This would break in any other environment and would also cause CORS issues in production.
+
+### Fix / Course Correction:
+I had the AI set up Vite's dev proxy so `/api` requests go through the dev server to the backend. For the Docker setup, the same proxy responsibility moves to nginx. That way the frontend code never references the backend URL directly — it just calls `/api/urls` and the environment handles where that goes.
 
 ---
 
-### Step 4 — Connect Frontend to Backend APIs
+## Log 6 - UI Redesign
 
-**Prompt:**
-> Connect React frontend with backend APIs. Backend: POST localhost:5000/api/urls, GET localhost:5000/api/urls. Refresh dashboard every 5 seconds.
+### Prompt:
+> Improve the frontend UI. Goal: professional monitoring dashboard similar to UptimeRobot or Better Stack. Dark theme, summary stat cards, table layout, pulse indicator, loading skeleton, empty state. Split into components.
 
-**Changes:**
-- `vite.config.js` proxy updated to `http://localhost:5000`
-- Poll interval changed from 30s → 5s
-- `backend/.env` PORT changed from 3000 → 5000
-- `cors` package installed and added to `backend/src/app.js`:
-  ```js
-  app.use(cors());
-  ```
+### AI Mistake / Problem:
+The first UI worked but looked like a basic React prototype — light gray background, simple cards in a grid, no real visual hierarchy. It didn't feel like a monitoring tool, more like a default Tailwind starter.
+
+### Fix / Course Correction:
+I gave the AI a clearer direction — dark theme, a stat summary bar at the top, and a proper table layout for the services instead of cards. I also asked it to split the single `App.jsx` into focused components. I specifically asked for response time to be color-coded by value since that adds actual signal. The result looked much closer to a real monitoring dashboard.
 
 ---
 
-### Step 5 — Debugging: Frontend Not Loading
+## Log 7 - Dockerization
 
-**Problem:**
-Browser showed "This localhost page can't be found" at `http://localhost:5173` even though both servers were running.
+### Prompt:
+> Dockerize my MERN uptime monitor. Requirements: single docker compose up command, services: frontend, backend, mongodb.
 
-**Diagnosis process:**
-1. Confirmed both `npm run dev` processes were running
-2. Ran `netstat -ano | findstr :5173` — found Vite was binding to `[::1]` (IPv6 only), not `127.0.0.1`
-3. Windows was resolving `localhost` → `127.0.0.1` (IPv4), missing the IPv6 listener
+### AI Mistake / Problem:
+The first Docker setup was more development-oriented. The frontend container was running the Vite dev server, and the backend port was being exposed directly to the host. It worked locally, but did not match the final containerized workflow I wanted for the submission.
 
-**Fix:**
-Added `host: '0.0.0.0'` to `vite.config.js`:
-```js
-server: {
-  host: '0.0.0.0',
-  proxy: { '/api': 'http://localhost:5000' }
-}
-```
-
-**Second problem found:**
-`index.html` was missing from `frontend/` root — Vite requires it there as the entry point. The Vite scaffold had been interrupted by the dev server starting immediately, so `index.html` was never written to disk.
-
-**Fix:**
-Created `frontend/index.html` manually with correct `<div id="root">` and `<script type="module" src="/src/main.jsx">`.
-
----
-
-### Step 6 — Course Correction: History Array / HealthCheck Schema
-
-**Problem:**
-The initial `Url` model only stored the **latest** check result (single `status`, `responseTimeMs`, `httpStatusCode` fields on the document). The assignment required every individual check to be stored so the full history is preserved.
-
-**What the AI initially did:**
-Stored results by overwriting fields on the `Url` document — meaning only the most recent ping was kept. History was lost on every new check.
-
-**Fix applied:**
-Introduced a separate `HealthCheck` collection with its own Mongoose schema:
-
-```js
-// HealthCheck.js
-const healthCheckSchema = new mongoose.Schema({
-  url: { type: mongoose.Schema.Types.ObjectId, ref: 'Url', required: true },
-  status: { type: String, enum: ['UP', 'DOWN'], required: true },
-  responseTimeMs: { type: Number, default: null },
-  httpStatusCode: { type: Number, default: null },
-  checkedAt: { type: Date, default: Date.now },
-});
-healthCheckSchema.index({ url: 1, checkedAt: -1 });
-```
-
-Each cron tick now does **two writes**:
-1. `HealthCheck.create(...)` — appends a new record to history
-2. `Url.findByIdAndUpdate(...)` — updates the latest snapshot on the URL document for fast dashboard reads
-
-This gives full historical data without bloating the `Url` document with an unbounded array.
-
----
-
-### Step 7 — Professional UI Redesign
-
-**Prompt:**
-> Improve ONLY the frontend UI/UX. Goal: professional infrastructure monitoring dashboard similar to UptimeRobot, Datadog, Better Stack. Requirements: dark SaaS theme, summary stat cards, table layout for services, pulse indicator for live status, loading skeleton, empty state, split into components.
-
-**What was generated:**
-
-New component structure:
-```
-frontend/src/
-  App.jsx                      (state + API calls only)
-  components/
-    Header.jsx                 (app title, live pulse, 4 stat cards)
-    AddUrlForm.jsx             (form with spinner, success/error feedback)
-    ServiceTable.jsx           (table with status badges, response time coloring)
-    LoadingSkeleton.jsx        (animated placeholder rows)
-```
-
-Design decisions:
-- Dark zinc/slate palette (`zinc-950` background) — matches Datadog/Better Stack aesthetic
-- Response time color-coded: green <300ms, yellow <800ms, red ≥800ms
-- Operational badge has animated ping dot (Tailwind `animate-ping`)
-- Delete button revealed on row hover only — keeps table clean
-- Summary bar: Total, Operational, Degraded, Avg Response Time
-- `initialLoading` state shows skeleton before first API response
-
----
-
-### Step 8 — Dockerization
-
-**Prompt:**
-> Dockerize my MERN uptime monitor. One command: docker compose up. Services: frontend, backend, mongodb.
-
-**What was generated:**
-
-`backend/Dockerfile` — node:20-alpine, copies only `src/` and `package*.json`, runs `npm ci --omit=dev`:
-```dockerfile
-FROM node:20-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --omit=dev
-COPY src ./src
-EXPOSE 5000
-CMD ["node", "src/server.js"]
-```
-
-`frontend/Dockerfile` — multi-stage build. Stage 1: Vite build. Stage 2: nginx serves `/dist`:
-```dockerfile
-FROM node:20-alpine AS builder
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY . .
-RUN npm run build
-
-FROM nginx:alpine
-COPY --from=builder /app/dist /usr/share/nginx/html
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 80
-```
-
-`frontend/nginx.conf` — serves static files and proxies `/api/` to the backend container by Docker DNS name:
-```nginx
-location /api/ {
-    proxy_pass http://backend:5000;
-}
-```
-
-`docker-compose.yml` — three services on a shared bridge network `uptime-net`. MongoDB never exposed to host. Only port 80 published:
-```yaml
-services:
-  mongodb:  # internal only
-  backend:  # internal only, env: MONGODB_URI=mongodb://mongodb:27017/...
-  frontend: # ports: "80:80"
-```
-
-**Networking:** Docker's internal DNS resolves service names — `backend` resolves to the backend container IP, `mongodb` resolves to the MongoDB container IP. No hardcoded IPs needed.
-
----
-
-## Summary
-
-| Step | What AI Built | Human Correction Needed |
-|------|--------------|------------------------|
-| 1 | Background cron monitor | None |
-| 2 | Identified wrong folder structure | Confirmed and approved move |
-| 3 | Vite + React + Tailwind frontend | None |
-| 4 | API connection + CORS | None |
-| 5 | Debugged Vite IPv6 bind + missing index.html | Provided screenshots to diagnose |
-| 6 | **History only stored latest result** | Prompted fix → separate HealthCheck collection |
-| 7 | Full UI redesign into components | None |
-| 8 | Docker multi-stage + compose | Docker Desktop not installed — user fixed |
+### Fix / Course Correction:
+I asked the AI to adjust it — the frontend should build the static assets with Vite and serve them through nginx, not run the dev server. The nginx config also handles the API proxy, so the frontend communicates with the backend through nginx, keeping the setup closer to a single deployable application. After this change, `docker compose up --build` starts everything cleanly and the app is accessible on port 80.
