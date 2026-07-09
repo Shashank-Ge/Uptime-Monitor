@@ -13,7 +13,7 @@ A full-stack web application for monitoring URL availability. It periodically pi
 ![URL Monitoring](Screenshots/image-2.png)
 
 ### Health Check History
-![alt text](Screenshots/image-3.png)
+![Health Check History](Screenshots/image-3.png)
 
 ---
 
