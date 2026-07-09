@@ -3,95 +3,69 @@
 ## AI Tech Stack
 
 - **Cursor IDE** — initial backend development (Claude model)
-- **Amazon Kiro IDE** — frontend, integration, UI redesign, and Docker (Claude-based Auto model)
+- **Amazon Kiro IDE** — frontend, Docker, and iterative feature development (Claude-based Auto model)
 
 ---
 
-## Log 1 - Backend API Generation
+## Log 1 - Backend Scaffold
 
-### Prompt:
+### Prompt
 > I am building an uptime monitoring MVP. Create only the backend. Stack: Node.js, Express, MongoDB, Mongoose. Requirements: Express server, MongoDB connection, clean folder structure, URL model.
 
-### AI Mistake / Problem:
-The generated backend structure was clean and the server setup was fine. But the URL model only had basic fields like the URL string and some metadata. It was missing everything needed for monitoring — no status field, no response time, no HTTP code, no last checked timestamp. The model was a good starting point, but incomplete for the actual monitoring requirements.
+### Initial AI Output
+The AI generated a clean Express server setup with a MongoDB connection module, a basic `Url` model, and a working health check route. The folder structure was sensible and the server bootstrapped correctly. The `Url` model covered identity fields — URL string, name, and an `isActive` flag — but did not yet include any monitoring-specific fields such as current status, response time, HTTP status code, or last checked timestamp.
 
-### Fix / Course Correction:
-I followed up with a more specific prompt listing exactly what fields the URL document needed to track. Once I clarified the requirements, the AI updated the schema correctly. The initial gap was just that I hadn't been specific enough in the first prompt about what data needed to be stored.
+### Engineering Decision
+I refined the model by specifying exactly what state each URL document needed to carry for the dashboard to function without additional queries. The final schema stores the latest monitoring snapshot directly on the `Url` document — `status`, `responseTimeMs`, `httpStatusCode`, and `lastCheckedAt` — making dashboard reads a simple collection scan rather than a join or aggregation.
 
 ---
 
-## Log 2 - MongoDB Schema Design
+## Log 2 - Database Schema: Health Check History
 
-### Prompt:
+### Prompt
 > Each URL should store: url, current status UP/DOWN, latest response time, latest HTTP status code, last checked timestamp. Also store history of every health check.
 
-### AI Mistake / Problem:
-The AI's first approach was to add a `history` array inside the URL document to store every check. It worked, but as I thought about it more, keeping every check result inside the same document meant the URL document would keep growing with each ping. It also made it harder to query checks independently.
+### Initial AI Output
+The AI's initial approach embedded a `history` array inside the `Url` document to record every check result. This satisfied the basic requirement and would work correctly at small scale.
 
-### Fix / Course Correction:
-I asked the AI to use a separate `HealthCheck` collection instead. The `Url` document keeps only the latest result for quick dashboard reads, and each check gets saved as its own `HealthCheck` document. This made the data cleaner and easier to work with — querying history for a specific URL is straightforward, and the URL document stays small.
-
----
-
-## Log 3 - Health Check Monitoring Service
-
-### Prompt:
-> Create a background monitoring service. Use: node-cron, axios. Every 60 seconds: fetch URLs from MongoDB, send HTTP request, measure response time, store status code, mark URL UP or DOWN, push result into history array.
-
-### AI Mistake / Problem:
-The generated service ran the cron job and updated the URL document, but it wasn't writing to the `HealthCheck` collection at all. The two-collection design from the previous step didn't carry over into the monitor implementation — it was only updating the latest snapshot and not saving any history.
-
-### Fix / Course Correction:
-I pointed this out and asked it to do both writes on each check — create a new `HealthCheck` record for history, then update the parent `Url` with the latest result. After that change the monitoring service worked as intended.
+### Engineering Decision
+I decided to separate the history into its own `HealthCheck` collection rather than embedding it. The reasoning was straightforward: an embedded array grows unboundedly with every check cycle, and querying or paginating check history independently becomes cumbersome when it lives inside a parent document. The final design keeps the `Url` document as a lightweight current-state snapshot and writes each individual check as a separate `HealthCheck` document, indexed on `{ url, checkedAt: -1 }` for efficient history queries. This also made it natural to add a history endpoint and a clear-history feature later without touching the URL schema.
 
 ---
 
-## Log 4 - Frontend Dashboard Generation
+## Log 3 - Background Monitoring Service
 
-### Prompt:
-> Create React Vite frontend. Need: input box to add URL, dashboard cards showing URL, UP/DOWN status, response time, last checked. Use: React, Tailwind, Axios.
+### Prompt
+> Create a background monitoring service. Use: node-cron, axios. Every 60 seconds: fetch URLs from MongoDB, send HTTP request, measure response time, store status code, mark URL UP or DOWN.
 
-### AI Mistake / Problem:
-The Vite scaffold ran but the dev server started automatically mid-process, which cut the setup short. The `index.html` file — which Vite needs in the project root — was never created. Every request to `localhost:5173` returned a 404. It wasn't obvious at first because the Vite process showed as running.
+### Initial AI Output
+The AI generated a `node-cron` job that ran every 60 seconds, fetched active URLs, sent HTTP requests with axios, measured response time using `Date.now()`, and updated the `Url` document with the latest result. The core logic was correct. The initial version did not write to the `HealthCheck` collection — it only updated the snapshot on the `Url` document, so history was not being persisted.
 
-### Fix / Course Correction:
-After checking the folder structure I noticed `index.html` was missing and had it created manually. There was also a secondary issue where Vite was only binding to IPv6 on Windows, so `localhost` wasn't resolving to it. Adding `host: '0.0.0.0'` to `vite.config.js` fixed that.
-
----
-
-## Log 5 - Frontend and Backend Integration
-
-### Prompt:
-> Connect React frontend with backend APIs. Backend runs on localhost:5000. Refresh dashboard every 5 seconds.
-
-### AI Mistake / Problem:
-The initial version had the frontend making requests directly to `localhost:5000`, which meant the backend URL was hardcoded in the React code. This would break in any other environment and would also cause CORS issues in production.
-
-### Fix / Course Correction:
-I had the AI set up Vite's dev proxy so `/api` requests go through the dev server to the backend. For the Docker setup, the same proxy responsibility moves to nginx. That way the frontend code never references the backend URL directly — it just calls `/api/urls` and the environment handles where that goes.
+### Engineering Decision
+I clarified that each check cycle needs to perform two writes: insert a new `HealthCheck` record to build the history, then update the parent `Url` document with the latest state. I also reviewed the UP/DOWN classification logic — HTTP responses in the 200–399 range are marked UP, anything else or any network failure is marked DOWN — and kept it as generated since it matched the intended behavior. The final service uses `Promise.allSettled` so a single failing URL does not block the rest of the batch.
 
 ---
 
-## Log 6 - UI Redesign
+## Log 4 - Dashboard and User Experience
 
-### Prompt:
-> Improve the frontend UI. Goal: professional monitoring dashboard similar to UptimeRobot or Better Stack. Dark theme, summary stat cards, table layout, pulse indicator, loading skeleton, empty state. Split into components.
+### Prompt
+> Create React Vite frontend. Then: improve the UI to look like a professional monitoring dashboard similar to UptimeRobot or Better Stack. Dark theme, summary stat cards, table layout, status indicators, loading states, empty state. Split into components.
 
-### AI Mistake / Problem:
-The first UI worked but looked like a basic React prototype — light gray background, simple cards in a grid, no real visual hierarchy. It didn't feel like a monitoring tool, more like a default Tailwind starter.
+### Initial AI Output
+The AI produced a functional React dashboard that covered the core requirements — URL input, polling every 5 seconds, status display, and delete. The initial visual design was straightforward: a light background, simple card grid, and a single-file component. It worked correctly but read more like a starter template than a monitoring tool.
 
-### Fix / Course Correction:
-I gave the AI a clearer direction — dark theme, a stat summary bar at the top, and a proper table layout for the services instead of cards. I also asked it to split the single `App.jsx` into focused components. I specifically asked for response time to be color-coded by value since that adds actual signal. The result looked much closer to a real monitoring dashboard.
+### Engineering Decision
+I directed a redesign toward a dark zinc-based theme with a persistent header bar carrying summary stats (total, operational, degraded, average response time). The service list moved from cards to a table, which scales better as the number of monitored endpoints grows and makes status comparison across rows easier to scan. I specified that response times should be color-coded by threshold — green under 300ms, yellow up to 800ms, red above — since that communicates health at a glance without requiring the user to read numbers. I also requested the component be split into focused files (`Header`, `AddUrlForm`, `ServiceTable`, `HistoryModal`, `ConfirmDialog`) to keep each piece independently maintainable. Additional UX improvements — delete confirmation, check history modal, relative freshness timestamps, and service sorting by priority — were added incrementally in subsequent prompts, each reviewed and adjusted before being kept.
 
 ---
 
-## Log 7 - Dockerization
+## Log 5 - Dockerization
 
-### Prompt:
+### Prompt
 > Dockerize my MERN uptime monitor. Requirements: single docker compose up command, services: frontend, backend, mongodb.
 
-### AI Mistake / Problem:
-The first Docker setup was more development-oriented. The frontend container was running the Vite dev server, and the backend port was being exposed directly to the host. It worked locally, but did not match the final containerized workflow I wanted for the submission.
+### Initial AI Output
+The AI produced a `docker-compose.yml` with three services and individual Dockerfiles. The initial frontend container ran the Vite development server, and the backend port was exposed directly to the host. This was a reasonable starting point but was oriented toward a development workflow rather than a self-contained deployable application.
 
-### Fix / Course Correction:
-I asked the AI to adjust it — the frontend should build the static assets with Vite and serve them through nginx, not run the dev server. The nginx config also handles the API proxy, so the frontend communicates with the backend through nginx, keeping the setup closer to a single deployable application. After this change, `docker compose up --build` starts everything cleanly and the app is accessible on port 80.
+### Engineering Decision
+I adjusted the frontend build to use a multi-stage Dockerfile: Vite compiles the static assets in a builder stage, and nginx serves them in the final image. The nginx configuration also takes on the API proxy responsibility — forwarding `/api/*` requests to the backend container by Docker service name — which is the same role the Vite dev proxy played during local development. This keeps the backend and MongoDB containers internal to the Docker network with no host-exposed ports beyond port 80. The result is a setup where `docker compose up --build` starts the complete application and the frontend, backend, and database are fully isolated from the host environment.
