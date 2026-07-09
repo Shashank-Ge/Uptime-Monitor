@@ -37,6 +37,7 @@ export default function AddUrlForm({ onAdded }) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="https://api.example.com/health"
+          aria-label="Service URL to monitor"
           required
           className="flex-1 bg-zinc-900 border border-zinc-700 text-sm text-zinc-100 placeholder-zinc-600 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 transition"
         />

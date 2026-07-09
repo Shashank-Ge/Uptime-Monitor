@@ -76,18 +76,21 @@ export default function HistoryModal({ urlId, urlLabel, onClose }) {
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4"
       onClick={handleBackdrop}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="history-title"
     >
       <div className="bg-zinc-900 border border-zinc-700/60 rounded-xl w-full max-w-2xl max-h-[80vh] flex flex-col shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between px-5 py-4 border-b border-zinc-800">
           <div>
             <p className="text-xs text-zinc-500 uppercase tracking-widest mb-0.5">Check History</p>
-            <p className="text-sm text-zinc-200 font-mono break-all">{urlLabel}</p>
+            <p id="history-title" className="text-sm text-zinc-200 font-mono break-all">{urlLabel}</p>
           </div>
           <button
             onClick={onClose}
-            className="text-zinc-500 hover:text-zinc-200 transition-colors text-xl leading-none ml-4 shrink-0"
-            aria-label="Close"
+            className="text-zinc-500 hover:text-zinc-200 transition-colors text-xl leading-none ml-4 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-zinc-500 rounded"
+            aria-label="Close history modal"
           >
             ×
           </button>
@@ -147,8 +150,13 @@ export default function HistoryModal({ urlId, urlLabel, onClose }) {
                     <td className="py-3 px-4 whitespace-nowrap">
                       <StatusBadge status={check.status} />
                     </td>
-                    <td className="py-3 px-4 text-sm text-zinc-500 font-mono whitespace-nowrap">
-                      {check.httpStatusCode ?? '—'}
+                    <td className="py-3 px-4 text-sm font-mono whitespace-nowrap">
+                      {(() => {
+                        const code = check.httpStatusCode;
+                        if (code == null) return <span className="text-zinc-600">—</span>;
+                        const color = code >= 500 ? 'text-red-400' : code >= 400 ? 'text-yellow-400' : 'text-zinc-400';
+                        return <span className={color}>{code}</span>;
+                      })()}
                     </td>
                     <td className="py-3 px-4 text-sm whitespace-nowrap">
                       <ResponseTime ms={check.responseTimeMs} />
@@ -185,6 +193,7 @@ export default function HistoryModal({ urlId, urlLabel, onClose }) {
           onConfirm={handleClearConfirm}
           onCancel={() => setShowClearConfirm(false)}
           loading={clearLoading}
+          zIndex="z-[60]"
         />
       )}
     </div>

@@ -11,7 +11,7 @@ export default function Header({ total, up, down, avgResponseTime, lastUpdated }
           </div>
           <div>
             <h1 className="text-sm font-semibold text-white tracking-tight">Uptime Monitor</h1>
-            <p className="text-xs text-zinc-500">Polling every 60s · auto-refresh every 5s</p>
+            <p className="text-xs text-zinc-500 hidden sm:block">Polling every 60s · auto-refresh every 5s</p>
           </div>
         </div>
         <div className="flex items-center gap-2">

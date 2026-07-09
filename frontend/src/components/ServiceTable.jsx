@@ -68,7 +68,7 @@ function ServiceRow({ item, onDeleteConfirmed, onHistory, historyLoading }) {
   const isLoadingHistory = historyLoading === item._id;
 
   return (
-    <tr className="border-b border-zinc-800 hover:bg-zinc-800/30 transition-colors group">
+    <tr className="border-b border-zinc-800 last:border-b-0 hover:bg-zinc-800/30 transition-colors group">
       <td className="py-3.5 px-4">
         <a
           href={item.url}
@@ -101,12 +101,12 @@ function ServiceRow({ item, onDeleteConfirmed, onHistory, historyLoading }) {
           <button
             onClick={() => onHistory(item)}
             disabled={isLoadingHistory}
+            aria-label={`View history for ${item.url}`}
             className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors disabled:opacity-40 flex items-center gap-1"
-            title="View history"
           >
             {isLoadingHistory ? (
               <>
-                <svg className="animate-spin w-3 h-3" viewBox="0 0 24 24" fill="none">
+                <svg className="animate-spin w-3 h-3" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
                 </svg>
@@ -118,8 +118,8 @@ function ServiceRow({ item, onDeleteConfirmed, onHistory, historyLoading }) {
           </button>
           <button
             onClick={() => onDeleteConfirmed(item)}
+            aria-label={`Delete ${item.url}`}
             className="text-zinc-700 hover:text-red-400 transition-colors text-lg leading-none"
-            title="Remove"
           >
             ×
           </button>
