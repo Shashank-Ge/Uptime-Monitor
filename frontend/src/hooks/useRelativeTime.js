@@ -17,7 +17,7 @@ export default function useRelativeTime(date) {
     if (!date) return;
     setLabel(format(date));
 
-    // tick every second for the first minute, then every 30s
+    // tick every second to keep the label current
     const id = setInterval(() => setLabel(format(date)), 1_000);
     return () => clearInterval(id);
   }, [date]);

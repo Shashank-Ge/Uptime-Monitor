@@ -65,12 +65,14 @@ export default function HistoryModal({ urlId, urlLabel, onClose }) {
     if (e.target === e.currentTarget) onClose();
   };
 
-  // Close on Escape
+  // Close on Escape — only when the clear confirm dialog is not open
   useEffect(() => {
-    const handler = (e) => { if (e.key === 'Escape') onClose(); };
+    const handler = (e) => {
+      if (e.key === 'Escape' && !showClearConfirm) onClose();
+    };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [onClose]);
+  }, [onClose, showClearConfirm]);
 
   return (
     <div
